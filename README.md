@@ -69,6 +69,11 @@ message already typed; just tap send. Each person gets a personal link (`/?i=…
 response is matched to the invite even if they fill the form from a different number.
 Numbers without a country code are treated as Indian (+91).
 
+Each invite can also list the **other guests in the party**. When someone opens their personal
+link, the site greets them by name and pre-fills the form (their name, number and one card per
+guest with names filled in). They can still change anything. The lookup returns only those
+fields, and only for someone holding that exact link.
+
 ## Deploying (GitHub Pages)
 
 Every push to `main` builds and deploys the site via `.github/workflows/deploy.yml`.

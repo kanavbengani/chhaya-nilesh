@@ -25,13 +25,14 @@ function parseList(text) {
     const phone = parts[phoneIdx]
     const rest = parts.filter((_, i) => i !== phoneIdx)
     if (!rest[0] || !isValidPhone(phone)) return bad.push(line)
-    rows.push({ name: rest[0], phone: prettyPhone(phone), group: rest.slice(1).join(', ') })
+    rows.push({ name: rest[0], phone: prettyPhone(phone), group: rest.slice(1).join(', '), guests: [] })
   })
   return { rows, bad }
 }
 
 function InviteForm({ initial, groups, existing, onSubmit, onCancel }) {
-  const [v, setV] = useState(initial || { name: '', phone: '', group: '' })
+  const [v, setV] = useState(() => ({ name: '', phone: '', group: '', ...initial, guests: initial?.guests?.length ? [...initial.guests] : [] }))
+  const setGuest = (i, name) => setV((s) => ({ ...s, guests: s.guests.map((g, j) => (j === i ? name : g)) }))
   const [error, setError] = useState('')
   const set = (k) => (e) => setV((s) => ({ ...s, [k]: e.target.value }))
   const dup = existing.find((i) => i.id !== initial?.id && phoneKey(i.phone) === phoneKey(v.phone) && isValidPhone(v.phone))
@@ -40,14 +41,15 @@ function InviteForm({ initial, groups, existing, onSubmit, onCancel }) {
     e.preventDefault()
     if (!v.name.trim()) return setError('Add a name.')
     if (!isValidPhone(v.phone)) return setError('That phone number doesn’t look right.')
-    onSubmit({ ...v, name: v.name.trim(), phone: prettyPhone(v.phone), group: v.group.trim() })
+    onSubmit({ ...v, name: v.name.trim(), phone: prettyPhone(v.phone), group: v.group.trim(), guests: v.guests.map((g) => g.trim()).filter(Boolean) })
   }
 
   return (
     <form onSubmit={submit} className="stack">
       <div className="field">
-        <label htmlFor="inv-name">Name, as you’d greet them</label>
-        <input id="inv-name" value={v.name} onChange={set('name')} placeholder="e.g. Sharma Uncle & family" autoCapitalize="words" autoFocus />
+        <label htmlFor="inv-name">Full name</label>
+        <input id="inv-name" value={v.name} onChange={set('name')} placeholder="e.g. Rajesh Sharma" autoCapitalize="words" autoFocus />
+        <p className="field__hint">Used in the WhatsApp greeting and filled in as Guest 1 on their form.</p>
       </div>
       <div className="field">
         <label htmlFor="inv-phone">WhatsApp number</label>
@@ -58,6 +60,22 @@ function InviteForm({ initial, groups, existing, onSubmit, onCancel }) {
         <label htmlFor="inv-group">Group <span className="field__optional">(optional)</span></label>
         <input id="inv-group" value={v.group} onChange={set('group')} list="inv-groups" placeholder="e.g. Bride’s side, Office" />
         <datalist id="inv-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>
+      </div>
+      <div className="field">
+        <span className="field__label">Others in their party <span className="field__optional">(optional)</span></span>
+        <div className="guest-names">
+          {v.guests.map((g, i) => (
+            <div className="guest-names__row" key={i}>
+              <span className="guest-names__num">{i + 2}</span>
+              <input value={g} onChange={(e) => setGuest(i, e.target.value)} placeholder="Full name, as on ID" aria-label={`Guest ${i + 2} name`} autoCapitalize="words" />
+              <button type="button" className="icon-btn icon-btn--danger" aria-label={`Remove guest ${i + 2}`} onClick={() => setV((s) => ({ ...s, guests: s.guests.filter((_, j) => j !== i) }))}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+              </button>
+            </div>
+          ))}
+          <button type="button" className="link-btn guest-names__add" onClick={() => setV((s) => ({ ...s, guests: [...s.guests, ''] }))}>+ Add a guest</button>
+        </div>
+        <p className="field__hint">These names are filled in on their form when they open your invite link. They can still change them.</p>
       </div>
       {error && <p className="field__error" role="alert">{error}</p>}
       <div className="row-end">
@@ -80,7 +98,7 @@ function BulkForm({ existing, onSubmit, onCancel }) {
   const dupes = rows.length - fresh.length
   return (
     <div className="stack">
-      <p className="muted">One person per line: <strong>name, phone</strong> and optionally a group. Numbers without a + code are treated as Indian; add the code for others (e.g. +44 7700 900123). You can also paste two or three columns straight from a spreadsheet.</p>
+      <p className="muted">One person per line: <strong>name, phone</strong> and optionally a group. Numbers without a + code are treated as Indian; add the code for others (e.g. +44 7700 900123). Add the rest of each party’s names afterwards with ✎ Edit. You can also paste two or three columns straight from a spreadsheet.</p>
       <div className="field">
         <label htmlFor="bulk">List</label>
         <textarea id="bulk" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={'Sharma Uncle, 98765 43210, Bride’s side\nPriya Iyer, +91 99887 76655'} />
@@ -156,7 +174,7 @@ export default function Invites({ invites, matchFor, template, onSave, onDelete,
     const digits = q.replace(/\D/g, '')
     return invites
       .filter((i) => filter === 'all' || statusOf(i) === filter)
-      .filter((i) => !needle || i.name.toLowerCase().includes(needle) || (i.group || '').toLowerCase().includes(needle) || (digits.length >= 3 && i.phone.replace(/\D/g, '').includes(digits)))
+      .filter((i) => !needle || [i.name, ...(i.guests || [])].join(' ').toLowerCase().includes(needle) || (i.group || '').toLowerCase().includes(needle) || (digits.length >= 3 && i.phone.replace(/\D/g, '').includes(digits)))
       .sort((a, b) => a.name.localeCompare(b.name))
   }, [invites, filter, q, matchFor]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -205,6 +223,9 @@ export default function Invites({ invites, matchFor, template, onSave, onDelete,
                       {status === 'responded' ? `Responded · ${resp.guests?.length || 0}` : status === 'sent' ? 'Sent' : 'To send'}
                     </span>
                   </div>
+                  {inv.guests?.length > 0 && (
+                    <p className="invite__guests"><span>+{inv.guests.length}:</span> {inv.guests.join(', ')}</p>
+                  )}
                   <p className="invite__meta">
                     {prettyPhone(inv.phone)}
                     {inv.group && <> · {inv.group}</>}

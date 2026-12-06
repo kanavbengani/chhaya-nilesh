@@ -3,14 +3,17 @@ import { MANDALA } from '../lib/assets'
 import { wedding } from '../config'
 import Ornament from '../components/Ornament'
 import Countdown from '../components/Countdown'
+import { useInvite } from '../lib/useInvite'
 
 export default function Home() {
   const { venue } = wedding
+  const { invite } = useInvite()
   return (
     <>
       <section className="hero">
         <img className="hero__mandala" src={MANDALA} alt="" aria-hidden="true" />
         <div className="hero__content">
+          {invite?.name && <p className="hero__greeting">Dear {invite.name},</p>}
           <p className="eyebrow">Together with their families</p>
           <h1 className="hero__names">
             <span>{wedding.bride}</span>

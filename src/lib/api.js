@@ -42,6 +42,11 @@ const save = (db) => localStorage.setItem(DB_KEY, JSON.stringify(db))
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 
 const demo = {
+  async invite({ id }) {
+    await wait(300)
+    const inv = load().invites.find((i) => i.id === id)
+    return { invite: inv ? { name: inv.name, phone: inv.phone, guests: inv.guests || [] } : null }
+  },
   async upload({ fileName }) {
     await wait(250)
     return { url: '#demo-' + encodeURIComponent(fileName), folderUrl: '#demo-folder' }
@@ -85,6 +90,7 @@ const demo = {
 const call = (action, payload) => (isConfigured ? remote(action, payload) : demo[action](payload))
 
 // ───────── public API ─────────
+export const fetchInvite = (id) => call('invite', { id })
 export const uploadIdFile = (p) => call('upload', p)
 export const submitResponse = (submission) => call('submit', { submission })
 export const adminList = (key) => call('admin.list', { key })

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { MANDALA } from '../lib/assets'
 import { Link } from 'react-router-dom'
 import { wedding } from '../config'
@@ -9,6 +9,7 @@ import { submitGuestDetails } from '../lib/submit'
 import { isConfigured } from '../lib/api'
 import { isValidPhone } from '../lib/phone'
 import PhoneInput from '../components/form/PhoneInput'
+import { useInvite } from '../lib/useInvite'
 
 const MAX_GUESTS = 12
 let guestKey = 0
@@ -143,6 +144,26 @@ export default function Rsvp() {
   const [errors, setErrors] = useState({})
   const [status, setStatus] = useState({ state: 'idle', message: '' })
   const [result, setResult] = useState(null)
+  const { invite } = useInvite()
+  const [prefilled, setPrefilled] = useState(false)
+  const didPrefill = useRef(false)
+
+  // Personal invite link → fill in what the family already told us (only if the guest hasn't started typing).
+  useEffect(() => {
+    if (!invite || didPrefill.current) return
+    didPrefill.current = true
+    const names = [invite.name, ...(invite.guests || [])].map((n) => (n || '').trim()).filter(Boolean).slice(0, MAX_GUESTS)
+    setForm((f) => {
+      const untouched = !f.contact.name && !f.contact.phone && f.guests.length === 1 && !f.guests[0].name && !f.guests[0].files.length
+      if (!untouched || !names.length) return f
+      setPrefilled(true)
+      return {
+        ...f,
+        contact: { ...f.contact, name: invite.name || '', phone: invite.phone || '' },
+        guests: names.map((n, i) => newGuest(n, i === 0)),
+      }
+    })
+  }, [invite])
 
   const touch = (keys) => setErrors((e) => {
     if (!keys.some((k) => e[k])) return e
@@ -238,6 +259,12 @@ export default function Rsvp() {
         {!isConfigured && (
           <p className="notice">Preview mode: Google Sheets isn’t connected yet, so responses are only saved in this browser.</p>
         )}
+        {prefilled && (
+          <p className="callout callout--welcome">
+            Welcome, {invite.name.split(' ')[0]}! We’ve filled in the details we have. Please check that every name matches
+            their ID, add anyone missing, and upload the IDs.
+          </p>
+        )}
 
         <Section num="01" title="Your details" intro="So we can reach you about your travel and stay.">
           <div className="grid-2">
@@ -263,7 +290,7 @@ export default function Rsvp() {
           </div>
         </Section>
 
-        <Section num="02" title="Who’s coming" intro="Add everyone in your party. The hotel needs a government ID for each adult at check-in.">
+        <Section num="02" title="Who’s coming" intro="Add everyone in your party. The hotel needs ID proof for every guest at check-in.">
           <div className="stepper-row">
             <span className="stepper-row__label" id="party-label">Number of people<br /><small>including you</small></span>
             <div className="stepper" role="group" aria-labelledby="party-label">
@@ -285,7 +312,7 @@ export default function Rsvp() {
               />
             ))}
           </div>
-          <p className="fine-print">IDs for children are optional but helpful. They’re stored privately and shared only with the hotel.</p>
+          <p className="fine-print">ID proof is required for everyone, including children (a birth certificate is fine for kids). IDs are stored privately and shared only with the hotel.</p>
         </Section>
 
         <Section num="03" title="Getting there" intro="Haven’t booked yet? Share your best estimate and send the form again once you have.">

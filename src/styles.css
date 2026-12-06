@@ -640,3 +640,17 @@ img, svg { display: block; max-width: 100%; }
 .phone__cc:has(select:focus-visible) { outline: 2px solid var(--marigold); outline-offset: -2px; border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
 .field .phone input, .phone input { flex: 1; min-width: 0; border: 0 !important; background: transparent !important; box-shadow: none !important; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
 .resp__gphone { font-size: 0.88rem; text-decoration: none; }
+
+/* ───────── Personal invite touches ───────── */
+.hero__greeting { font-family: var(--serif); font-style: italic; font-size: clamp(1.4rem, 3.5vw, 1.8rem); color: var(--maroon); margin: 0 0 0.6rem; }
+.callout--welcome { margin: 0; background: rgba(224, 161, 47, 0.12); color: #5c3f0c; border: 1px solid rgba(224, 161, 47, 0.35); }
+
+/* Admin: guest names editor */
+.guest-names { display: grid; gap: 0.5rem; }
+.guest-names__row { display: flex; gap: 0.4rem; align-items: center; }
+.guest-names__row input { flex: 1; }
+.guest-names__num { flex: none; width: 1.6rem; text-align: center; font-family: var(--serif); color: var(--gold); }
+.invite__guests { margin: 0.25rem 0 0; font-size: 0.86rem; color: var(--ink); }
+.invite__guests span { color: var(--muted); }
+.field__label { font-size: 0.86rem; font-weight: 400; color: var(--ink); }
+.guest-names__add { justify-self: start; }

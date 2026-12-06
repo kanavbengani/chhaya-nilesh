@@ -34,7 +34,7 @@ const SHEETS = {
   },
   invites: {
     name: 'Invites',
-    headers: ['id', 'Name', 'Phone', 'Group', 'Notes', 'Sent at', 'Created at'],
+    headers: ['id', 'Name', 'Phone', 'Group', 'Notes', 'Sent at', 'Created at', 'Guests'],
   },
 };
 
@@ -74,6 +74,14 @@ function doPost(e) {
 // ───────────────────────── actions ─────────────────────────
 
 const ACTIONS = {
+  /** Guest: details for their personal invite link, used to pre-fill the form. */
+  invite: function (b) {
+    const id = String(b.id || '');
+    if (!/^[\w-]{6,64}$/.test(id)) return { invite: null };
+    const inv = readInvites_().filter(function (i) { return i.id === id; })[0];
+    return { invite: inv ? { name: inv.name, phone: inv.phone, guests: inv.guests } : null };
+  },
+
   /** Guest: upload one ID file into the submission's Drive folder. */
   upload: function (b) {
     if (!OK_MIME.test(b.mimeType || '')) throw new Error('Only photos or PDFs are allowed.');
@@ -147,7 +155,8 @@ const ACTIONS = {
       const ids = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(function (r) { return String(r[0]); }) : [];
       const toAppend = [];
       (b.invites || []).forEach(function (inv) {
-        const row = [inv.id, inv.name, inv.phone, inv.group, inv.notes, inv.sentAt || '', inv.createdAt || new Date().toISOString()].map(safe_);
+        const guests = (inv.guests || []).map(function (g) { return String(g).trim(); }).filter(String).join('\n');
+        const row = [inv.id, inv.name, inv.phone, inv.group, inv.notes, inv.sentAt || '', inv.createdAt || new Date().toISOString(), guests].map(safe_);
         const at = ids.indexOf(String(inv.id));
         if (at >= 0) sh.getRange(at + 2, 1, 1, row.length).setValues([row]);
         else toAppend.push(row);
@@ -189,6 +198,17 @@ function sheet_(key) {
   const ss = SpreadsheetApp.getActive();
   let sh = ss.getSheetByName(def.name);
   if (!sh) sh = ss.insertSheet(def.name);
+  if (sh.getLastRow() > 0) {
+    const width = sh.getLastColumn();
+    if (width < def.headers.length) {
+      const current = sh.getRange(1, 1, 1, width).getValues()[0].map(String);
+      const isPrefix = current.every(function (h, i) { return h === def.headers[i]; });
+      if (isPrefix) {
+        sh.getRange(1, width + 1, 1, def.headers.length - width)
+          .setValues([def.headers.slice(width)]).setFontWeight('bold');
+      }
+    }
+  }
   if (sh.getLastRow() === 0) {
     sh.appendRow(def.headers);
     sh.setFrozenRows(1);
@@ -202,8 +222,12 @@ function sheet_(key) {
 function readInvites_() {
   const sh = sheet_('invites');
   if (sh.getLastRow() < 2) return [];
-  return sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().map(function (r) {
-    return { id: String(r[0]), name: String(r[1]), phone: String(r[2]), group: String(r[3]), notes: String(r[4]), sentAt: iso_(r[5]), createdAt: iso_(r[6]) };
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 8).getValues().map(function (r) {
+    return {
+      id: String(r[0]), name: String(r[1]), phone: String(r[2]), group: String(r[3]), notes: String(r[4]),
+      sentAt: iso_(r[5]), createdAt: iso_(r[6]),
+      guests: String(r[7] || '').split('\n').map(function (g) { return g.trim(); }).filter(String),
+    };
   }).filter(function (i) { return i.id; });
 }
 

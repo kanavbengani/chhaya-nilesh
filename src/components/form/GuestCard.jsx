@@ -8,6 +8,7 @@ export const ID_TYPES = [
   ['driving_licence', 'Driving licence'],
   ['voter_id', 'Voter ID'],
   ['pan', 'PAN card'],
+  ['birth_certificate', 'Birth certificate (children)'],
   ['other', 'Other government ID'],
 ]
 export const AGE_GROUPS = [
@@ -25,7 +26,7 @@ export const DIETS = [
 
 export const dietLabel = (g) => (g.diet === 'other' ? g.dietOther || 'Other' : DIETS.find(([k]) => k === g.diet)?.[1] || '')
 
-export const idRequired = (g) => g.ageGroup === 'adult'
+export const idRequired = () => true // ID proof is mandatory for every guest
 
 export default function GuestCard({ index, guest, errors, onChange, onRemove, canRemove }) {
   const p = `guests.${index}`
