@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { MANDALA } from '../lib/assets'
 import { Link } from 'react-router-dom'
+import { MANDALA } from '../lib/assets'
 import { wedding } from '../config'
 import { adminList, adminSaveInvites, adminDeleteInvites, adminSaveSettings, isConfigured } from '../lib/api'
 import { phoneKey } from '../lib/phone'
 import { ago } from '../lib/format'
-import Invites from '../components/admin/Invites'
+import Invites, { InviteForm, newInviteId } from '../components/admin/Invites'
 import Responses from '../components/admin/Responses'
+import PersonDetails from '../components/admin/PersonDetails'
+import Compose from '../components/admin/Compose'
+import Modal from '../components/admin/Modal'
+import LoginForm, { KEY_STORE } from '../components/admin/LoginForm'
 
-const KEY_STORE = 'wedding-admin-key'
 const POLL_MS = 30_000
 
 // A family may submit more than once ("send again if plans change"): keep the latest per party.
@@ -23,38 +26,20 @@ function latestResponses(responses) {
   return [...byParty.values()].sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''))
 }
 
-function Login({ onLogin }) {
-  const [pw, setPw] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const submit = async (e) => {
-    e.preventDefault()
-    if (!pw) return
-    setBusy(true)
-    setError('')
-    try {
-      await onLogin(pw)
-    } catch (err) {
-      setError(err.auth ? 'That password isn’t right.' : err.message)
-      setBusy(false)
-    }
-  }
+// Older saved messages started "Namaste {name} 🙏"; the default no longer has the emoji.
+const cleanTemplate = (t) => (t || wedding.inviteMessage).replace(/\{name\}\s*🙏/u, '{name},')
+
+function LoginScreen({ onLoggedIn }) {
   return (
     <div className="admin-login">
-      <form className="admin-login__card" onSubmit={submit}>
+      <div className="admin-login__card">
         <img src={MANDALA} alt="" aria-hidden="true" />
         <p className="eyebrow">Family only</p>
         <h1>{wedding.bride} &amp; {wedding.groom}</h1>
         <p className="admin-login__sub">Guest list &amp; invitations</p>
-        <div className="field">
-          <label htmlFor="admin-pw">Password</label>
-          <input id="admin-pw" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="current-password" autoFocus />
-        </div>
-        {error && <p className="field__error" role="alert">{error}</p>}
-        <button className="btn btn--primary" disabled={busy}>{busy ? 'Checking…' : 'Open dashboard'}</button>
-        {!isConfigured && <p className="notice">Demo mode: any password works and data stays in this browser.</p>}
+        <LoginForm onLoggedIn={onLoggedIn} />
         <Link to="/" className="admin-login__back">← Back to the website</Link>
-      </form>
+      </div>
     </div>
   )
 }
@@ -66,6 +51,8 @@ export default function Admin() {
   const [synced, setSynced] = useState(null)
   const [syncError, setSyncError] = useState('')
   const [refreshing, setRefreshing] = useState(false)
+  // Shared pop-ups: { kind: 'person', inviteId?, responseId? } | { kind: 'compose', inviteId } | { kind: 'edit', inviteId } | { kind: 'new', draft }
+  const [sheet, setSheet] = useState(null)
   const [, tick] = useState(0)
 
   useEffect(() => {
@@ -76,43 +63,31 @@ export default function Admin() {
     return () => meta.remove()
   }, [])
 
-  const load = useCallback(async (k) => {
-    const d = await adminList(k)
-    setData(d)
-    setSynced(Date.now())
-    setSyncError('')
-    return d
-  }, [])
-
-  const login = async (pw) => {
-    await load(pw)
-    localStorage.setItem(KEY_STORE, pw)
-    setKey(pw)
-  }
-
-  const logout = () => {
+  const logout = useCallback(() => {
     localStorage.removeItem(KEY_STORE)
     setKey('')
     setData(null)
-  }
+  }, [])
 
   const refresh = useCallback(async () => {
     if (!key) return
     setRefreshing(true)
     try {
-      await load(key)
+      setData(await adminList(key))
+      setSynced(Date.now())
+      setSyncError('')
     } catch (err) {
       if (err.auth) logout()
       else setSyncError(err.message)
     } finally {
       setRefreshing(false)
     }
-  }, [key, load])
+  }, [key, logout])
 
-  // Initial load with a remembered password, then poll while the tab is visible.
+  // Load with a remembered password, then poll while the tab is visible.
   useEffect(() => {
     if (!key) return
-    refresh()
+    if (!data) refresh()
     const t = setInterval(() => document.visibilityState === 'visible' && refresh(), POLL_MS)
     const onVis = () => document.visibilityState === 'visible' && refresh()
     document.addEventListener('visibilitychange', onVis)
@@ -129,9 +104,10 @@ export default function Admin() {
 
   const responses = useMemo(() => latestResponses(data?.responses || []), [data?.responses])
   const invites = data?.invites || []
+  const template = cleanTemplate(data?.settings?.template)
 
-  // Match each invite to its response by invite link first, then by phone number.
-  const matchFor = useMemo(() => {
+  // Match invites ↔ responses: by personal link first, then by phone number.
+  const { matchFor, inviteFor } = useMemo(() => {
     const byInvite = new Map()
     const byPhone = new Map()
     for (const r of responses) {
@@ -139,27 +115,21 @@ export default function Admin() {
       const pk = phoneKey(r.contact?.phone)
       if (pk && !byPhone.has(pk)) byPhone.set(pk, r)
     }
-    return (inv) => byInvite.get(inv.id) || byPhone.get(phoneKey(inv.phone)) || null
-  }, [responses])
-
-  const invitedIds = useMemo(() => {
-    const ids = new Set()
+    const match = (inv) => byInvite.get(inv.id) || byPhone.get(phoneKey(inv.phone)) || null
+    const invByResponse = new Map()
     invites.forEach((inv) => {
-      const r = matchFor(inv)
-      if (r) ids.add(r.id)
+      const r = match(inv)
+      if (r && !invByResponse.has(r.id)) invByResponse.set(r.id, inv)
     })
-    return ids
-  }, [invites, matchFor])
+    return { matchFor: match, inviteFor: (r) => invByResponse.get(r.id) || null }
+  }, [invites, responses])
 
-  const stats = useMemo(() => {
-    const responded = invites.filter((i) => matchFor(i)).length
-    return {
-      invites: invites.length,
-      sent: invites.filter((i) => i.sentAt || matchFor(i)).length,
-      responded,
-      guests: responses.reduce((n, r) => n + (r.guests?.length || 0), 0),
-    }
-  }, [invites, responses, matchFor])
+  const stats = useMemo(() => ({
+    invites: invites.length,
+    sent: invites.filter((i) => i.sentAt || matchFor(i)).length,
+    responded: invites.filter((i) => matchFor(i)).length,
+    guests: responses.reduce((n, r) => n + (r.guests?.length || 0), 0),
+  }), [invites, responses, matchFor])
 
   const withErrors = async (fn) => {
     try {
@@ -183,23 +153,32 @@ export default function Admin() {
     })
   }
 
-  const deleteInvites = (ids) => {
-    setData((d) => ({ ...d, invites: d.invites.filter((i) => !ids.includes(i.id)) }))
+  const deleteInvite = (inv) => {
+    setSheet(null)
+    setData((d) => ({ ...d, invites: d.invites.filter((i) => i.id !== inv.id) }))
     return withErrors(async () => {
-      const res = await adminDeleteInvites(key, ids)
+      const res = await adminDeleteInvites(key, [inv.id])
       setData((d) => ({ ...d, invites: res.invites }))
     })
   }
 
-  const saveTemplate = (template) => {
-    setData((d) => ({ ...d, settings: { ...d.settings, template } }))
-    return withErrors(() => adminSaveSettings(key, { template }))
+  const saveTemplate = (t) => {
+    setData((d) => ({ ...d, settings: { ...d.settings, template: t } }))
+    return withErrors(() => adminSaveSettings(key, { template: t }))
   }
 
   if (!key || !data) {
-    if (key && !data && !syncError) return <div className="admin-loading"><span className="spinner spinner--dark" /> Loading…</div>
-    return <Login onLogin={login} />
+    if (key && !syncError) return <div className="admin-loading"><span className="spinner spinner--dark" /> Loading…</div>
+    return <LoginScreen onLoggedIn={(pw, d) => { setData(d); setSynced(Date.now()); setKey(pw) }} />
   }
+
+  // Resolve the open pop-up against the latest data so it stays current while polling.
+  const sheetInvite = sheet?.inviteId ? invites.find((i) => i.id === sheet.inviteId) : null
+  const sheetResponse = sheet?.kind === 'person'
+    ? (sheet.responseId ? responses.find((r) => r.id === sheet.responseId) : null) || (sheetInvite ? matchFor(sheetInvite) : null)
+    : null
+  const openPerson = ({ invite, response }) => setSheet({ kind: 'person', inviteId: invite?.id, responseId: response?.id })
+  const close = () => setSheet(null)
 
   return (
     <div className="admin">
@@ -247,15 +226,62 @@ export default function Admin() {
           <Invites
             invites={invites}
             matchFor={matchFor}
-            template={data.settings?.template || wedding.inviteMessage}
+            template={template}
             onSave={saveInvites}
-            onDelete={deleteInvites}
             onSaveTemplate={saveTemplate}
+            onOpen={openPerson}
+            onCompose={(inv) => setSheet({ kind: 'compose', inviteId: inv.id })}
           />
         ) : (
-          <Responses responses={responses} invitedIds={invitedIds} />
+          <Responses responses={responses} inviteFor={inviteFor} onOpen={openPerson} />
         )}
       </main>
+
+      {sheet?.kind === 'person' && (sheetInvite || sheetResponse) && (
+        <Modal title={sheetResponse?.contact?.name || sheetInvite?.name} onClose={close}>
+          <PersonDetails
+            invite={sheetInvite}
+            response={sheetResponse}
+            onSend={(inv) => setSheet({ kind: 'compose', inviteId: inv.id })}
+            onEdit={(inv) => setSheet({ kind: 'edit', inviteId: inv.id })}
+            onDelete={deleteInvite}
+            onAddInvite={(r) => setSheet({
+              kind: 'new',
+              draft: { name: r.contact?.name || '', phone: r.contact?.phone || '', guests: (r.guests || []).slice(1).map((g) => g.name) },
+            })}
+          />
+        </Modal>
+      )}
+      {sheet?.kind === 'compose' && sheetInvite && (
+        <Modal title="Send invite" onClose={close}>
+          <Compose
+            invite={sheetInvite}
+            template={template}
+            onCancel={close}
+            onSent={(inv) => { saveInvites([{ ...inv, sentAt: new Date().toISOString() }]); close() }}
+          />
+        </Modal>
+      )}
+      {sheet?.kind === 'edit' && sheetInvite && (
+        <Modal title="Edit invite" onClose={close}>
+          <InviteForm
+            initial={sheetInvite}
+            existing={invites}
+            onCancel={() => setSheet({ kind: 'person', inviteId: sheetInvite.id })}
+            onSubmit={(v) => { saveInvites([{ ...sheetInvite, ...v }]); setSheet({ kind: 'person', inviteId: sheetInvite.id }) }}
+          />
+        </Modal>
+      )}
+      {sheet?.kind === 'new' && (
+        <Modal title="Add to invite list" onClose={close}>
+          <InviteForm
+            initial={sheet.draft}
+            existing={invites}
+            onCancel={close}
+            onSubmit={(v) => { const id = newInviteId(); saveInvites([{ ...v, id, sentAt: '' }]); setSheet({ kind: 'person', inviteId: id }) }}
+          />
+        </Modal>
+      )}
     </div>
   )
 }

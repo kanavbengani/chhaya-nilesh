@@ -43,7 +43,7 @@ export const wedding = {
 
   // Default WhatsApp invite (editable from the admin page too).
   // {name} → the invitee's name, {link} → their personal link to the website.
-  inviteMessage: `Namaste {name} 🙏
+  inviteMessage: `Namaste {name},
 
 With great joy, we invite you to celebrate the wedding of *Chhaya & Nilesh* at Lemon Tree Hotel, Mumbai in May 2027.
 

@@ -63,11 +63,12 @@ The URL stays the same.
 
 ## WhatsApp invites
 
-In `/admin` → Invites: add people one by one or paste a list (`name, phone, group` per line,
-or columns copied from a spreadsheet). **Send invite** opens WhatsApp with that number and the
-message already typed; just tap send. Each person gets a personal link (`/?i=…`) so their
-response is matched to the invite even if they fill the form from a different number.
-Numbers without a country code are treated as Indian (+91).
+Log in from **Family login** in the site footer (or go to `/admin`). Under Invites, add people one
+by one or paste a list (`name, phone, other guests…` per line, or columns copied from a
+spreadsheet). **Send invite** shows the personalised message from your default (edit the default
+under **Default message**). Tweak it for that person if you like, then **Open WhatsApp** opens
+the chat with it typed in; just tap send. Tap any invite or response to see everything about that
+family in one place. Numbers without a country code are treated as Indian (+91).
 
 Each invite can also list the **other guests in the party**. When someone opens their personal
 link, the site greets them by name and pre-fills the form (their name, number and one card per
